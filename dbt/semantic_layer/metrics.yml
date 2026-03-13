@@ -1,0 +1,75 @@
+version: 2
+
+metrics:
+  - name: total_revenue
+    label: Total Revenue ($)
+    model: ref('fct_trips')
+    description: >
+      Total revenue collected from all taxi trips, measured by
+      the total_amount charged to passengers.
+    calculation_method: sum
+    expression: total_amount
+    timestamp: pickup_datetime
+    time_grains: [day, week, month, quarter, year]
+    dimensions:
+      - pickup_borough
+      - payment_type
+      - time_of_day
+      - day_of_week
+    filters:
+      - field: total_amount
+        operator: '>'
+        value: '0'
+
+  - name: trip_count
+    label: Total Trips
+    model: ref('fct_trips')
+    description: >
+      Count of all completed taxi trips.
+    calculation_method: count
+    expression: trip_id
+    timestamp: pickup_datetime
+    time_grains: [day, week, month, quarter, year]
+    dimensions:
+      - pickup_borough
+      - payment_type
+      - time_of_day
+      - day_of_week
+
+  - name: avg_revenue_per_trip
+    label: Avg Revenue Per Trip ($)
+    model: ref('fct_trips')
+    description: >
+      Average total amount charged per trip. Useful for tracking
+      revenue efficiency and identifying high-value segments.
+    calculation_method: average
+    expression: total_amount
+    timestamp: pickup_datetime
+    time_grains: [day, week, month]
+    dimensions:
+      - pickup_borough
+      - time_of_day
+
+  - name: avg_trip_distance
+    label: Avg Trip Distance (miles)
+    model: ref('fct_trips')
+    description: Average trip distance in miles.
+    calculation_method: average
+    expression: trip_distance
+    timestamp: pickup_datetime
+    time_grains: [day, week, month]
+    dimensions:
+      - pickup_borough
+      - time_of_day
+
+  - name: avg_tip_pct
+    label: Avg Tip Percentage (%)
+    model: ref('fct_trips')
+    description: Average tip as a percentage of fare amount.
+    calculation_method: average
+    expression: tip_pct
+    timestamp: pickup_datetime
+    time_grains: [week, month]
+    dimensions:
+      - pickup_borough
+      - payment_type

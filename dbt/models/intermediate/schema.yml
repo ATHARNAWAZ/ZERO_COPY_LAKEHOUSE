@@ -1,0 +1,68 @@
+version: 2
+
+models:
+  - name: int_trips_enriched
+    description: >
+      Enriched trip records joining taxi trips with zone lookup data.
+      Adds revenue efficiency metrics, time-of-day buckets, and day-of-week labels.
+    columns:
+      - name: trip_id
+        description: Unique trip identifier.
+        tests:
+          - not_null
+          - unique
+
+      - name: pickup_datetime
+        description: Timestamp when the meter was engaged.
+        tests:
+          - not_null
+
+      - name: total_amount
+        description: Total charge to passenger.
+        tests:
+          - not_null
+
+      - name: revenue_per_mile
+        description: Total amount divided by trip distance. Null if distance is zero.
+
+      - name: revenue_per_minute
+        description: Total amount divided by trip duration. Null if duration is zero.
+
+      - name: time_of_day
+        description: >
+          Categorised time bucket: morning (6-11), afternoon (12-16),
+          evening (17-21), night (22-5).
+
+      - name: day_of_week
+        description: Full name of the day of the week the trip started.
+
+  - name: int_revenue_daily
+    description: >
+      Daily aggregation of trip revenue, counts, and efficiency metrics.
+      Used as the source for rolling window calculations and trend analysis.
+    columns:
+      - name: date
+        description: Calendar date.
+        tests:
+          - not_null
+          - unique
+
+      - name: total_trips
+        description: Number of trips that started on this date.
+
+      - name: total_revenue
+        description: Sum of total_amount for all trips on this date.
+
+      - name: avg_fare
+        description: Average base fare for trips on this date.
+        tests:
+          - dbt_expectations.expect_column_mean_to_be_between:
+              arguments:
+                min_value: 5
+                max_value: 100
+
+      - name: avg_tip_pct
+        description: Average tip as a percentage of the fare.
+
+      - name: pct_long_trips
+        description: Percentage of trips lasting more than 30 minutes.

@@ -1,0 +1,179 @@
+name: dbt CI
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'dbt/**'
+      - 'data/ingest/**'
+      - 'requirements.txt'
+
+jobs:
+  dbt-test:
+    name: dbt compile & test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download taxi zone lookup (no auth needed)
+        run: python data/ingest/download_zones.py
+        env:
+          DATA_PATH: data/raw
+
+      - name: Create minimal test Parquet (CI — no full download)
+        run: |
+          python - <<'EOF'
+          import duckdb, os
+          from pathlib import Path
+          Path("data/raw").mkdir(parents=True, exist_ok=True)
+          conn = duckdb.connect()
+          conn.execute("""
+            COPY (
+              SELECT
+                1::BIGINT              AS VendorID,
+                TIMESTAMPTZ '2023-01-15 08:00:00' AS tpep_pickup_datetime,
+                TIMESTAMPTZ '2023-01-15 08:25:00' AS tpep_dropoff_datetime,
+                2::BIGINT              AS passenger_count,
+                3.5::FLOAT             AS trip_distance,
+                161::BIGINT            AS PULocationID,
+                236::BIGINT            AS DOLocationID,
+                1::BIGINT              AS payment_type,
+                12.50::FLOAT           AS fare_amount,
+                0.50::FLOAT            AS extra,
+                0.50::FLOAT            AS mta_tax,
+                2.50::FLOAT            AS tip_amount,
+                0.00::FLOAT            AS tolls_amount,
+                0.30::FLOAT            AS improvement_surcharge,
+                16.30::FLOAT           AS total_amount,
+                2.50::FLOAT            AS congestion_surcharge
+              FROM range(10000) t(i)
+            ) TO 'data/raw/yellow_tripdata_2023-01.parquet' (FORMAT PARQUET)
+          """)
+          print("Created test Parquet: 10,000 rows")
+          conn.close()
+          EOF
+
+      - name: dbt deps
+        working-directory: dbt
+        run: dbt deps
+
+      - name: dbt compile
+        working-directory: dbt
+        run: dbt compile
+        env:
+          DATA_PATH: ../data/raw
+
+      - name: dbt run — staging models
+        working-directory: dbt
+        run: dbt run --select staging
+        env:
+          DATA_PATH: ../data/raw
+
+      - name: dbt run — intermediate models
+        working-directory: dbt
+        run: dbt run --select intermediate
+        env:
+          DATA_PATH: ../data/raw
+
+      - name: dbt run — mart models
+        working-directory: dbt
+        run: dbt run --select marts
+        env:
+          DATA_PATH: ../data/raw
+
+      - name: dbt test — staging
+        id: dbt_test_staging
+        working-directory: dbt
+        run: |
+          dbt test --select staging 2>&1 | tee /tmp/staging_test_output.txt
+          echo "staging_result=${PIPESTATUS[0]}" >> $GITHUB_OUTPUT
+        env:
+          DATA_PATH: ../data/raw
+        continue-on-error: true
+
+      - name: dbt test — intermediate
+        id: dbt_test_intermediate
+        working-directory: dbt
+        run: |
+          dbt test --select intermediate 2>&1 | tee /tmp/intermediate_test_output.txt
+          echo "intermediate_result=${PIPESTATUS[0]}" >> $GITHUB_OUTPUT
+        env:
+          DATA_PATH: ../data/raw
+        continue-on-error: true
+
+      - name: dbt test — marts
+        id: dbt_test_marts
+        working-directory: dbt
+        run: |
+          dbt test --select marts 2>&1 | tee /tmp/marts_test_output.txt
+          echo "marts_result=${PIPESTATUS[0]}" >> $GITHUB_OUTPUT
+        env:
+          DATA_PATH: ../data/raw
+        continue-on-error: true
+
+      - name: Summarise test results
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+
+            function parseTestOutput(file) {
+              try {
+                const content = fs.readFileSync(file, 'utf8');
+                const passMatch = content.match(/(\d+) passed/);
+                const failMatch = content.match(/(\d+) failed/);
+                const warnMatch = content.match(/(\d+) warn/);
+                return {
+                  passed: passMatch ? parseInt(passMatch[1]) : 0,
+                  failed: failMatch ? parseInt(failMatch[1]) : 0,
+                  warnings: warnMatch ? parseInt(warnMatch[1]) : 0,
+                };
+              } catch {
+                return { passed: 0, failed: 0, warnings: 0 };
+              }
+            }
+
+            const staging      = parseTestOutput('/tmp/staging_test_output.txt');
+            const intermediate = parseTestOutput('/tmp/intermediate_test_output.txt');
+            const marts        = parseTestOutput('/tmp/marts_test_output.txt');
+
+            const totalPassed  = staging.passed + intermediate.passed + marts.passed;
+            const totalFailed  = staging.failed + intermediate.failed + marts.failed;
+            const status       = totalFailed === 0 ? '✅ All tests passed' : `❌ ${totalFailed} test(s) failed`;
+
+            const body = `## dbt CI Results
+
+            ${status}
+
+            | Layer        | Passed | Failed | Warnings |
+            |---|---|---|---|
+            | Staging      | ${staging.passed}      | ${staging.failed}      | ${staging.warnings}      |
+            | Intermediate | ${intermediate.passed} | ${intermediate.failed} | ${intermediate.warnings} |
+            | Marts        | ${marts.passed}        | ${marts.failed}        | ${marts.warnings}        |
+            | **Total**    | **${totalPassed}**     | **${totalFailed}**     | — |
+
+            > Generated by dbt CI workflow · ${new Date().toISOString()}
+            `;
+
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });
+
+            if (totalFailed > 0) {
+              core.setFailed(`${totalFailed} dbt test(s) failed`);
+            }

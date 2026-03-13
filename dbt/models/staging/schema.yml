@@ -1,0 +1,110 @@
+version: 2
+
+models:
+  - name: stg_taxi_trips
+    description: >
+      Staged NYC Yellow Taxi trip records for 2023.
+      Cleaned, type-cast, and filtered to valid trips only
+      (fare > 0, distance > 0, passenger_count > 0).
+    columns:
+      - name: trip_id
+        description: Unique UUID generated for each trip record.
+        tests:
+          - not_null
+          - unique
+
+      - name: vendor_id
+        description: >
+          TLC vendor identifier. 1=Creative Mobile Technologies,
+          2=VeriFone Inc.
+
+      - name: pickup_datetime
+        description: Date and time when the meter was engaged.
+        tests:
+          - not_null
+
+      - name: dropoff_datetime
+        description: Date and time when the meter was disengaged.
+        tests:
+          - not_null
+
+      - name: passenger_count
+        description: Number of passengers (driver-entered).
+
+      - name: trip_distance
+        description: Trip distance in miles reported by the taximeter.
+
+      - name: pickup_location_id
+        description: TLC Taxi Zone where the meter was engaged.
+
+      - name: dropoff_location_id
+        description: TLC Taxi Zone where the meter was disengaged.
+
+      - name: payment_type
+        description: >
+          How the passenger paid. 1=Credit card, 2=Cash, 3=No charge,
+          4=Dispute, 5=Unknown, 6=Voided trip.
+        tests:
+          - accepted_values:
+              values: [1, 2, 3, 4, 5, 6]
+
+      - name: fare_amount
+        description: Meter fare calculated by the taximeter.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 1000
+
+      - name: extra
+        description: Miscellaneous extras and surcharges.
+
+      - name: mta_tax
+        description: MTA tax automatically triggered based on the metered rate.
+
+      - name: tip_amount
+        description: Credit card tip (cash tips not included).
+
+      - name: tolls_amount
+        description: Total amount of all tolls paid in trip.
+
+      - name: improvement_surcharge
+        description: Improvement surcharge assessed on hailed trips at the flag drop.
+
+      - name: total_amount
+        description: Total amount charged to passengers (excludes cash tips).
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 1000
+
+      - name: congestion_surcharge
+        description: Total amount collected in trip for NYS congestion surcharge.
+
+      - name: trip_duration_minutes
+        description: Derived duration in minutes from pickup to dropoff.
+
+      - name: is_long_trip
+        description: True if trip duration exceeds 30 minutes.
+
+  - name: stg_taxi_zones
+    description: >
+      TLC Taxi Zone lookup table mapping location IDs to borough and zone names.
+    columns:
+      - name: zone_id
+        description: TLC Taxi Zone location ID.
+        tests:
+          - not_null
+          - unique
+
+      - name: borough
+        description: NYC borough (Manhattan, Brooklyn, Queens, Bronx, Staten Island, EWR).
+
+      - name: zone_name
+        description: Human-readable zone name within the borough.
+
+      - name: service_zone
+        description: Service zone category (Yellow Zone, Boro Zone, Airports).

@@ -1,0 +1,58 @@
+{
+  "queries": [
+    {
+      "query_name": "full_table_scan",
+      "query_label": "Full Table Scan Aggregation",
+      "description": "GROUP BY payment_type with COUNT, SUM, AVG over all trips",
+      "duckdb_ms": 37.5,
+      "snowflake_ms": 60000,
+      "redshift_ms": 300.01,
+      "duckdb_cost_usd": 0.0,
+      "snowflake_cost_usd": 0.04,
+      "redshift_cost_usd": 2.1e-05,
+      "savings_pct_vs_snowflake": 100.0
+    },
+    {
+      "query_name": "top_zones_revenue",
+      "query_label": "Top Zones by Revenue",
+      "description": "ORDER BY + LIMIT on revenue aggregation per zone",
+      "duckdb_ms": 1.07,
+      "snowflake_ms": 60000,
+      "redshift_ms": 8.58,
+      "duckdb_cost_usd": 0.0,
+      "snowflake_cost_usd": 0.04,
+      "redshift_cost_usd": 1e-06,
+      "savings_pct_vs_snowflake": 100.0
+    },
+    {
+      "query_name": "rolling_7day_avg",
+      "query_label": "Rolling 7-Day Average Revenue",
+      "description": "Window function: 7-day rolling average of daily revenue",
+      "duckdb_ms": 0.95,
+      "snowflake_ms": 60000,
+      "redshift_ms": 7.56,
+      "duckdb_cost_usd": 0.0,
+      "snowflake_cost_usd": 0.04,
+      "redshift_cost_usd": 1e-06,
+      "savings_pct_vs_snowflake": 100.0
+    },
+    {
+      "query_name": "time_travel_comparison",
+      "query_label": "Time Travel: Row Count Comparison",
+      "description": "Read snapshot IDs and compare row counts between snapshots",
+      "duckdb_ms": 320.0,
+      "snowflake_ms": 60000,
+      "redshift_ms": 2560.0,
+      "duckdb_cost_usd": 0.0,
+      "snowflake_cost_usd": 0.04,
+      "redshift_cost_usd": 0.000178,
+      "savings_pct_vs_snowflake": 100.0
+    }
+  ],
+  "summary": {
+    "total_duckdb_cost_usd": 0.0,
+    "total_snowflake_cost_usd": 0.16,
+    "overall_savings_pct_vs_snowflake": 100.0,
+    "benchmark_note": "Snowflake cost estimated assuming XS warehouse ($2.40/credit, min 60s billing). Redshift cost estimated assuming dc2.large ($0.25/hr) with typical scan-query multiplier."
+  }
+}

@@ -1,0 +1,104 @@
+name: dbt Docs → GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'dbt/**'
+      - 'data/ingest/**'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  generate-docs:
+    name: Generate and deploy dbt docs
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download taxi zone lookup
+        run: python data/ingest/download_zones.py
+        env:
+          DATA_PATH: data/raw
+
+      - name: Create minimal Parquet for docs generation
+        run: |
+          python - <<'EOF'
+          import duckdb
+          from pathlib import Path
+          Path("data/raw").mkdir(parents=True, exist_ok=True)
+          conn = duckdb.connect()
+          conn.execute("""
+            COPY (
+              SELECT
+                1::BIGINT AS VendorID,
+                TIMESTAMPTZ '2023-06-01 09:00:00' AS tpep_pickup_datetime,
+                TIMESTAMPTZ '2023-06-01 09:20:00' AS tpep_dropoff_datetime,
+                1::BIGINT AS passenger_count,
+                2.0::FLOAT AS trip_distance,
+                161::BIGINT AS PULocationID,
+                236::BIGINT AS DOLocationID,
+                1::BIGINT AS payment_type,
+                10.00::FLOAT AS fare_amount,
+                0.50::FLOAT AS extra,
+                0.50::FLOAT AS mta_tax,
+                2.00::FLOAT AS tip_amount,
+                0.00::FLOAT AS tolls_amount,
+                0.30::FLOAT AS improvement_surcharge,
+                13.30::FLOAT AS total_amount,
+                2.50::FLOAT AS congestion_surcharge
+              FROM range(1000) t(i)
+            ) TO 'data/raw/yellow_tripdata_2023-06.parquet' (FORMAT PARQUET)
+          """)
+          conn.close()
+          EOF
+
+      - name: dbt deps
+        working-directory: dbt
+        run: dbt deps
+
+      - name: dbt run (for docs)
+        working-directory: dbt
+        run: dbt run
+        env:
+          DATA_PATH: ../data/raw
+
+      - name: dbt docs generate
+        working-directory: dbt
+        run: dbt docs generate
+        env:
+          DATA_PATH: ../data/raw
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload dbt docs artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dbt/target
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

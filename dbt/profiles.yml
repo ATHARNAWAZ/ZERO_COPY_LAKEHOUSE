@@ -1,0 +1,11 @@
+zero_copy_lakehouse:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: '../data/warehouse.duckdb'
+      threads: 4
+    motherduck:
+      type: duckdb
+      path: 'md:zero_copy_lakehouse'
+      threads: 4

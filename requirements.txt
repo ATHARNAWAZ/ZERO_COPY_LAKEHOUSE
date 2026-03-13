@@ -1,0 +1,10 @@
+duckdb==1.2.0
+dbt-duckdb==1.9.1
+# dbt-expectations is a dbt package — installed via: cd dbt && dbt deps
+pyiceberg==0.8.1
+pandas==2.2.3
+matplotlib==3.10.1
+tqdm==4.67.1
+requests==2.32.3
+pyarrow>=15.0.0
+sqlalchemy==2.0.40

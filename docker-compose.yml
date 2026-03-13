@@ -1,0 +1,48 @@
+version: "3.9"
+
+services:
+  iceberg-rest:
+    image: tabulario/iceberg-rest:0.10.0
+    container_name: iceberg-rest-catalog
+    ports:
+      - "8181:8181"
+    environment:
+      - CATALOG_CATALOG__IMPL=org.apache.iceberg.jdbc.JdbcCatalog
+      - CATALOG_URI=jdbc:sqlite:/catalog/iceberg_catalog.db
+      - CATALOG_WAREHOUSE=/warehouse
+      - CATALOG_IO__IMPL=org.apache.iceberg.hadoop.HadoopFileIO
+    volumes:
+      - ./data/iceberg_warehouse:/warehouse
+      - ./data:/catalog
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8181/v1/config"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  lakehouse-runner:
+    image: python:3.11-slim
+    container_name: lakehouse-runner
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      - MOTHERDUCK_TOKEN=${MOTHERDUCK_TOKEN}
+      - ICEBERG_CATALOG_URI=${ICEBERG_CATALOG_URI:-sqlite:///data/iceberg_catalog.db}
+      - DATA_PATH=${DATA_PATH:-data/raw}
+      - DBT_TARGET=${DBT_TARGET:-local}
+      - DUCKDB_PATH=${DUCKDB_PATH:-data/warehouse.duckdb}
+      - ICEBERG_WAREHOUSE_PATH=${ICEBERG_WAREHOUSE_PATH:-data/iceberg_warehouse}
+    depends_on:
+      iceberg-rest:
+        condition: service_healthy
+    command: >
+      bash -c "
+        pip install -r requirements.txt --quiet &&
+        python data/ingest/fetch_nyc_taxi.py &&
+        python iceberg/create_tables.py &&
+        cd dbt && dbt deps && dbt run && dbt test &&
+        echo 'Pipeline complete!'
+      "
+    profiles:
+      - run
